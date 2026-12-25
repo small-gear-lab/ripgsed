@@ -1240,15 +1240,9 @@ impl Outputs {
                 .open(&temp)
             {
                 Ok(file) => {
-                    // The mode and the owner of the file are taken when it is opened, as GNU sed
-                    // does, so they are the same if the original goes away during the run. The
-                    // owner is handed over after the mode, which makes the kernel drop the
-                    // set-user-ID and set-group-ID bits of an unprivileged user's file.
-                    if let Ok(meta) = std::fs::metadata(&original) {
-                        use std::os::unix::fs::MetadataExt;
-                        let _ = std::fs::set_permissions(&temp, meta.permissions());
-                        let _ = std::os::unix::fs::chown(&temp, Some(meta.uid()), Some(meta.gid()));
-                    }
+                    // Taken when the file is opened, as GNU sed does, so they are the same if the
+                    // original goes away during the run.
+                    take_attributes(&original, &file, &temp);
                     let output =
                         Output::new(Box::new(io::BufWriter::new(file)), self.separator, path);
                     self.in_place = Some(InPlaceFile {
@@ -1400,6 +1394,100 @@ impl Outputs {
             result = Err(Fatal::new("couldn't close stdout: Bad file descriptor", 4));
         }
         result
+    }
+}
+
+/// Gives the temporary file the owner, the group, the permissions and the POSIX ACL of the file it
+/// will replace, in that order and before anything is written to it, as GNU sed 4.9 does (measured):
+/// - a user who cannot give the file to its owner still gives it its group, if a member of it;
+/// - writing to the file then drops the set-user-ID and set-group-ID bits as the kernel sees fit,
+///   so root keeps them, and so does anyone for an empty result.
+fn take_attributes(original: &std::path::Path, file: &File, temp: &std::path::Path) {
+    use std::os::unix::fs::{MetadataExt, fchown};
+    let Ok(meta) = std::fs::metadata(original) else {
+        return;
+    };
+    if fchown(file, Some(meta.uid()), Some(meta.gid())).is_err() {
+        let _ = fchown(file, None, Some(meta.gid()));
+    }
+    #[cfg(target_os = "linux")]
+    if let Err(e) = acl::copy(original, file) {
+        crate::cli::eprint_message(&format!(
+            "{}: preserving permissions for '{}': {}",
+            crate::cli::program_name(),
+            temp.display(),
+            strerror(&e)
+        ));
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = temp;
+    // After the ACL, so that the group bits (the mask of an ACL) never stand for the group alone.
+    let _ = file.set_permissions(meta.permissions());
+}
+
+/// The POSIX access ACL, as the extended attribute the kernel keeps it in.
+#[cfg(target_os = "linux")]
+mod acl {
+    use std::fs::File;
+    use std::io;
+    use std::os::fd::AsRawFd;
+    use std::os::unix::ffi::OsStrExt;
+
+    const ACCESS: &[u8] = b"system.posix_acl_access\0";
+    /// `XATTR_SIZE_MAX`: no value is longer.
+    const LONGEST: usize = 65536;
+
+    unsafe extern "C" {
+        fn getxattr(path: *const u8, name: *const u8, value: *mut u8, size: usize) -> isize;
+        fn fsetxattr(fd: i32, name: *const u8, value: *const u8, size: usize, flags: i32) -> i32;
+        fn fremovexattr(fd: i32, name: *const u8) -> i32;
+    }
+
+    /// The ACL of `path`, following links; `None` without one, or where there are none.
+    fn read(path: &std::path::Path) -> Option<Vec<u8>> {
+        let mut path = path.as_os_str().as_bytes().to_vec();
+        path.push(0);
+        // SAFETY: both strings end with a NUL; a size of 0 only asks for the length.
+        let length = unsafe { getxattr(path.as_ptr(), ACCESS.as_ptr(), std::ptr::null_mut(), 0) };
+        let mut value = vec![0; usize::try_from(length).ok()?.min(LONGEST)];
+        // SAFETY: both strings end with a NUL, and the buffer is as long as it says.
+        let length = unsafe {
+            getxattr(
+                path.as_ptr(),
+                ACCESS.as_ptr(),
+                value.as_mut_ptr(),
+                value.len(),
+            )
+        };
+        value.truncate(usize::try_from(length).ok()?);
+        Some(value)
+    }
+
+    /// Gives `file` the ACL of `original`. Without one, takes away what `file` got from the
+    /// default ACL of its directory.
+    pub fn copy(original: &std::path::Path, file: &File) -> io::Result<()> {
+        match read(original) {
+            Some(value) => {
+                // SAFETY: the name ends with a NUL, and the value is as long as it says.
+                let status = unsafe {
+                    fsetxattr(
+                        file.as_raw_fd(),
+                        ACCESS.as_ptr(),
+                        value.as_ptr(),
+                        value.len(),
+                        0,
+                    )
+                };
+                if status != 0 {
+                    return Err(io::Error::last_os_error());
+                }
+            }
+            None => {
+                // SAFETY: the name ends with a NUL. It fails when there is nothing to remove.
+                unsafe { fremovexattr(file.as_raw_fd(), ACCESS.as_ptr()) };
+            }
+        }
+        Ok(())
     }
 }
 

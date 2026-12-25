@@ -1336,3 +1336,34 @@ msgstr ""
 #~ "の翻訳で、所属するパッケージのライセンスを持ちます。このプロジェクトは GPL "
 #~ "のコードに由来するものをいっさい取り込まない方針なので（ARCHITECTURE.md "
 #~ "の出所とライセンスを参照）、これは作業の限界ではなく、ライセンスの限界です。"
+
+#: ../../KNOWN-DIFFERENCES.md:20
+msgid "Files edited in place"
+msgstr "`-i` で書き換えるファイル"
+
+#: ../../KNOWN-DIFFERENCES.md:22
+msgid ""
+"The file that `-i` writes gets the owner, the group, the permissions and "
+"the POSIX ACL of the file it replaces, as measured on GNU sed 4.9. Not "
+"covered:"
+msgstr ""
+"`-i` が書くファイルには、置き換える元のファイルの所有者、グループ、パーミッション、POSIX ACL を引き継ぎます（GNU sed 4.9 "
+"を実測した結果どおりです）。対象外は次のとおりです。"
+
+#: ../../KNOWN-DIFFERENCES.md:24
+msgid ""
+"SELinux: a GNU sed built with libselinux also gives the new file the "
+"security context of the old one; ripgsed leaves the context to the "
+"system's policy. Not compared, as there was no SELinux system to measure "
+"on."
+msgstr ""
+"SELinux：libselinux を組み込んでビルドした GNU sed は、元のファイルのセキュリティコンテキストも新しいファイルに付けます。ripgsed "
+"はコンテキストをシステムのポリシーに任せます。測定できる SELinux の環境がなかったので、比較していません。"
+
+#: ../../KNOWN-DIFFERENCES.md:25
+msgid "NFSv4 ACLs are not copied (not measured)."
+msgstr "NFSv4 ACL はコピーしません（未測定）。"
+
+#: ../../KNOWN-DIFFERENCES.md:26
+msgid "macOS: only the owner, the group and the mode are copied."
+msgstr "macOS：コピーするのは所有者、グループ、モードだけです。"
