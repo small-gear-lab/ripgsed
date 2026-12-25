@@ -2,6 +2,18 @@
 
 The release notes of every version. The section of a version is the text of its GitHub release.
 
+## 0.2.3 - 2026-12-25
+
+`-i` leaves the edited file with the ownership and permissions GNU sed 4.9 leaves it with.
+
+### Fixed
+
+- `-i` keeps the POSIX ACL of the file (it was lost), and does not give a file without an ACL the default ACL of its directory.
+- `-i` on another user's file keeps the group when the user who runs it is a member of it; the group became that user's own.
+- `-i` keeps the set-user-ID and set-group-ID bits where GNU sed does: the mode is given to the new file before the output is written, so the bits are dropped by the writing, not for root and not for an empty result.
+- When the ACL cannot be written (a file system without ACLs), the warning of GNU sed is printed: `preserving permissions for 'FILE': Operation not supported`.
+- Clippy of Rust 1.100 (`needless_range_loop`) and 1.101 (`redundant_closure`) passes again.
+
 ## 0.2.2 - 2026-11-06
 
 Scripts with back-references are much faster and no longer take minutes on a line that cannot match, and the grep mode now follows GNU grep 3.12 (the CI runner moved to Ubuntu 26.04).
