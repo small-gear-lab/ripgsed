@@ -1277,8 +1277,8 @@ impl<'s, 'a> Backtracker<'s, 'a> {
             // free_b: pure epsilon paths to Match without assertions.
             if pos == end {
                 work.clear();
-                for pc in 0..m {
-                    if matches!(prog.insts[pc], Inst::Match) {
+                for (pc, inst) in prog.insts.iter().enumerate().take(m) {
+                    if matches!(inst, Inst::Match) {
                         Self::set_bit(&mut self.free_b, row + pc);
                         work.push(pc as u32);
                     }
@@ -1298,8 +1298,8 @@ impl<'s, 'a> Backtracker<'s, 'a> {
             }
             for (table, free) in [(0, false), (1, true)] {
                 work.clear();
-                for pc in 0..m {
-                    let ok = match prog.insts[pc] {
+                for (pc, inst) in prog.insts.iter().enumerate().take(m) {
+                    let ok = match *inst {
                         Inst::Match => !free && pos == end,
                         Inst::Unit(u) => match s.unit_len(u, pos) {
                             Some(l) if pos + l <= end => {

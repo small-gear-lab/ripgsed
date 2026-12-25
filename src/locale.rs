@@ -333,7 +333,7 @@ mod sys {
 
     /// GNU sed converts a byte through the wide character: `towupper` of `btowc`, then `wctob`;
     /// a result that is not a byte of the set becomes 0xFF.
-    fn byte_via_wide(b: u8, f: fn(u32) -> u32) -> u8 {
+    fn byte_via_wide(b: u8, f: extern "C" fn(u32) -> u32) -> u8 {
         let wc = btowc(b as c_int);
         if wc == u32::MAX {
             return 0xff;
@@ -345,11 +345,11 @@ mod sys {
     }
 
     pub fn byte_upper(b: u8) -> u8 {
-        byte_via_wide(b, |w| towupper(w))
+        byte_via_wide(b, towupper)
     }
 
     pub fn byte_lower(b: u8) -> u8 {
-        byte_via_wide(b, |w| towlower(w))
+        byte_via_wide(b, towlower)
     }
 
     pub fn upper(c: char) -> char {
